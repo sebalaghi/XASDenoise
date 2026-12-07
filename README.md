@@ -1,55 +1,52 @@
 # XASDenoise
 
-**XASDenoise** is a Python package for denoising and preprocessing **X-ray Absorption Spectroscopy (XAS)** data.  
-It implements a data preprocessing method called **stationarity warping**, which aims at mitigating signal non-stationarity.
-The package also includes advanced denoising techniques based on **Gaussian Processes** and **convolutional autoencoders**. The package comes with ready-to-run Jupyter notebook examples and example XAS datasets.
+Python tools for denoising and preprocessing X-ray absorption spectroscopy
+(XAS) data. This repository includes the XASDenoise research package and a
+standalone desktop application for reviewing glitches in Athena projects.
 
----
+## Athena Glitch Review
 
-## Features
-- **Gaussian Process**-based denoising for probabilistic signal recovery
-- **Convolutional autoencoder** training and denoising functionality for non-linear noise removal
-- **Stationarity warping** to mitigate signal non-stationarity and improve performance of any denoising method
-- Preprocessing utilities for XAS data
-- Example datasets and Jupyter notebooks included
+Open a legacy Athena `.prj`, review instrument-fixed glitch candidates, and
+compare **PCHIP** and a **masked 1D convolutional autoencoder** on the same
+repair windows. The GUI overlays the original and repaired traces in energy
+and k-space and exports the selected method to a new project.
 
----
+[GUI setup and usage](tools/athena_glitch_review/README.md) ·
+[Benchmark protocol](tools/athena_glitch_review/BENCHMARK.md) ·
+[Results](tools/athena_glitch_review/RESULTS.md)
 
-## Installation
-```
-pip install git+https://github.com/tomasaidukas/XASDenoise.git
-```
+From a local checkout, start the GUI with Python 3.11+ and Tk.
 
-or
-
-```
-git clone https://github.com/tomasaidukas/XASDenoise.git
-cd XASDenoise
-pip install -e .
+```sh
+cd tools/athena_glitch_review
+python -m pip install -r requirements.txt
+python gui.py
 ```
 
-## Examples & Data
+Windows users can launch `Launch_GUI.bat` after installing the dependencies.
 
-The repository includes:
+### PCHIP and CAE on HuWa scans
 
-* **`examples/`** — Jupyter notebooks:
+![Median error remaining after PCHIP and masked CAE, by absorption edge](tools/athena_glitch_review/comparison.svg)
 
-  * `example0_spectrum_object_and_preprocessing.ipynb` — creating and processing spectrum objects
-  * `example1_regular_denoiser.ipynb` — basic denoising
-  * `example2_gaussian_process_denoiser.ipynb` — Gaussian Process denoising
-  * `example3_encoder_denoiser.ipynb` — autoencoder denoising
-  * `example4_time_resolved_data_denoising.ipynb` — time-resolved spectra denoising
-* **`examples/data/`** — example XAS datasets
+On **768 synthetic glitches across eight held-out HuWa scan instances**, PCHIP
+left **10.1%** of the injected RMSE and masked CAE left **10.8%**. The Pt L₃
+subset favored masked CAE (**8.3%** versus **9.3%** for PCHIP). Both methods
+used the same known repair masks. The GUI defaults to PCHIP. The bundled
+Co K, Cu K, Fe K and Pt L₃ CAE weights are specific to the HuWa benchmark.
 
---- 
+## XASDenoise research package
 
-## Requirements
+The Python package uses stationarity warping to address spectral
+non-stationarity and provides Gaussian-process and convolutional-autoencoder
+methods for denoising. The [examples](examples/) cover preprocessing,
+Gaussian-process regression, training an autoencoder, and time-resolved XAS.
 
-* Python >= 3.11
-* See [`requirements.txt`](requirements.txt) for core dependencies
+Install the package from the repository root with `python -m pip install -e .`.
+See [package requirements](requirements.txt) for dependencies and
+[example data](examples/data/) for sample inputs.
 
----
+## License and upstream
 
-## License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+Distributed under the [MIT License](LICENSE). The research package originates
+from [tomasaidukas/XASDenoise](https://github.com/tomasaidukas/XASDenoise).
