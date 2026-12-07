@@ -1,55 +1,32 @@
 # XASDenoise
 
-**XASDenoise** is a Python package for denoising and preprocessing **X-ray Absorption Spectroscopy (XAS)** data.  
-It implements a data preprocessing method called **stationarity warping**, which aims at mitigating signal non-stationarity.
-The package also includes advanced denoising techniques based on **Gaussian Processes** and **convolutional autoencoders**. The package comes with ready-to-run Jupyter notebook examples and example XAS datasets.
+Python methods for denoising and preprocessing X-ray absorption spectroscopy
+(XAS) data. The research package includes stationarity warping, Gaussian
+processes and convolutional autoencoders.
 
----
+## Athena Glitch Review
 
-## Features
-- **Gaussian Process**-based denoising for probabilistic signal recovery
-- **Convolutional autoencoder** training and denoising functionality for non-linear noise removal
-- **Stationarity warping** to mitigate signal non-stationarity and improve performance of any denoising method
-- Preprocessing utilities for XAS data
-- Example datasets and Jupyter notebooks included
+The desktop workflow identifies recurring artifact candidates, reviews repair
+windows and compares local PCHIP interpolation with a masked 1D convolutional
+autoencoder. The viewer overlays repairs in energy and k-space and exports
+the chosen result as an Athena project.
 
----
+[Method, installation and local training](tools/athena_glitch_review/README.md)
 
-## Installation
-```
-pip install git+https://github.com/tomasaidukas/XASDenoise.git
-```
-
-or
-
-```
-git clone https://github.com/tomasaidukas/XASDenoise.git
-cd XASDenoise
-pip install -e .
+```sh
+cd tools/athena_glitch_review
+python -m pip install -r requirements.txt
+python gui.py
 ```
 
-## Examples & Data
+The Athena workflow ships source code and documentation. Run it locally with
+your own files, and train or load compatible CAE weights outside the repository.
 
-The repository includes:
+## Research package
 
-* **`examples/`** — Jupyter notebooks:
+Install the research package from the repository root with
+`python -m pip install -e .`. See [requirements](requirements.txt) and
+[examples](examples/) for the existing upstream workflows.
 
-  * `example0_spectrum_object_and_preprocessing.ipynb` — creating and processing spectrum objects
-  * `example1_regular_denoiser.ipynb` — basic denoising
-  * `example2_gaussian_process_denoiser.ipynb` — Gaussian Process denoising
-  * `example3_encoder_denoiser.ipynb` — autoencoder denoising
-  * `example4_time_resolved_data_denoising.ipynb` — time-resolved spectra denoising
-* **`examples/data/`** — example XAS datasets
-
---- 
-
-## Requirements
-
-* Python >= 3.11
-* See [`requirements.txt`](requirements.txt) for core dependencies
-
----
-
-## License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+Distributed under the [MIT License](LICENSE). Research package upstream:
+[tomasaidukas/XASDenoise](https://github.com/tomasaidukas/XASDenoise).
