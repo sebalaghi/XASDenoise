@@ -15,6 +15,7 @@ if missing:
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 from athena_deglitch import candidates, exafs, read_project, repair, write_project
+from cae import EDGES, load_huwa_model, masked_repair
 
 
 class ReviewApp:
@@ -24,6 +25,9 @@ class ReviewApp:
         self.root.title("Athena Glitch Review")
         self.root.geometry("1130x730")
         self.edge = tk.StringVar()
+        self.method = tk.StringVar(value="PCHIP")
+        self.model_edge = tk.StringVar(value="None")
+        self.models = {}
         self.status = tk.StringVar(value="Open an Athena .prj project.")
         top = ttk.Frame(root, padding=8)
         top.pack(fill="x")
@@ -51,6 +55,16 @@ class ReviewApp:
         self.bounds = tk.Text(sidebar, width=34, height=9)
         self.bounds.pack(fill="x")
         ttk.Button(sidebar, text="Apply intervals and preview", command=self.apply).pack(fill="x", pady=6)
+        options = ttk.Frame(sidebar)
+        options.pack(fill="x", pady=(6, 0))
+        ttk.Label(options, text="HuWa CAE model").grid(row=0, column=0, sticky="w")
+        model_box = ttk.Combobox(options, width=12, state="readonly",
+                                 textvariable=self.model_edge, values=("None", *EDGES))
+        model_box.grid(row=0, column=1, padx=8, pady=3)
+        model_box.bind("<<ComboboxSelected>>", lambda event: self.apply())
+        ttk.Label(options, text="Export method").grid(row=1, column=0, sticky="w")
+        ttk.Combobox(options, width=12, state="readonly", textvariable=self.method,
+                     values=("PCHIP", "Masked CAE")).grid(row=1, column=1, padx=8, pady=3)
         self.figure = Figure(figsize=(7, 6), layout="constrained")
         self.canvas = FigureCanvasTkAgg(self.figure, master=graph)
         NavigationToolbar2Tk(self.canvas, graph)
@@ -70,6 +84,12 @@ class ReviewApp:
                         spectra[0].settings.get("bkg_e0"))
             self.path, self.source, self.spectra = Path(path), source, spectra
             self.edge.set(edge or "")
+            self.method.set("PCHIP")
+            model_edge = "None"
+            # Auto-select only for the HuWa project family used to train these models.
+            if self.path.stem.startswith("HuWa000n-"):
+                model_edge = next((name for name in EDGES if self.path.stem == f"HuWa000n-{name}"), "None")
+            self.model_edge.set(model_edge)
             self.intervals = [[] for _ in spectra]
             self.groups.configure(values=[s.label for s in spectra])
             self.groups.current(0)
@@ -123,6 +143,20 @@ class ReviewApp:
             except ValueError as exc:
                 self.fail(exc)
 
+    def model_for(self, spectrum):
+        chosen = self.model_edge.get()
+        if chosen == "None":
+            raise ValueError("Select a HuWa CAE model before using Masked CAE.")
+        symbol = spectrum.settings.get("bkg_z", "").strip()
+        if symbol.lower() != chosen.split("-")[0].lower():
+            raise ValueError(f"{chosen} weights do not match {spectrum.label} (Athena element {symbol or 'unknown'}).")
+        e0 = float(self.edge.get())
+        if not abs(e0 - EDGES[chosen]) <= 25:
+            raise ValueError(f"Comparison E₀ does not match the {chosen} model.")
+        if chosen not in self.models:
+            self.models[chosen] = load_huwa_model(chosen)
+        return self.models[chosen]
+
     def preview(self):
         index = self.groups.current()
         s = self.spectra[index]
@@ -130,9 +164,18 @@ class ReviewApp:
         self.figure.clear()
         ax, ak = self.figure.subplots(2, 1)
         x = s.energy
-        ax.plot(x, s.mu, label="Original", color="#b44838")
-        ax.plot(x, mu, label="Corrected", color="#156583", lw=1)
-        ax.scatter(x[mask], mu[mask], s=14, color="#156583")
+        traces = [("Original", s.mu, "#b44838"), ("PCHIP", mu, "#23816f")]
+        note = ""
+        if self.model_edge.get() != "None" and mask.any():
+            try:
+                result = masked_repair(s, mask, self.model_for(s))
+                traces.append(("Masked CAE", result, "#496bb1"))
+            except (ValueError, OSError, KeyError) as exc:
+                note = f" CAE preview: {exc}"
+        for label, values, color in traces:
+            ax.plot(x, values, label=label, color=color, lw=1)
+            if label != "Original":
+                ax.scatter(x[mask], values[mask], s=14, color=color)
         for lo, hi in self.intervals[index]:
             ax.axvspan(lo, hi, color="#e7ae4c", alpha=.25)
         ax.set(xlabel="Raw energy (eV)", ylabel="μ(E)", title=s.label)
@@ -140,28 +183,42 @@ class ReviewApp:
         try:
             edge = float(self.edge.get())
             k, chi, step = exafs(s, s.mu, edge)
-            k2, chi2, _ = exafs(s, mu, edge, step)
-            ak.plot(k, k*k*chi, color="#b44838")
-            ak.plot(k2, k2*k2*chi2, color="#156583", lw=1)
+            ak.plot(k, k*k*chi, color=traces[0][2], label="Original")
+            if mask.any():
+                for label, values, color in traces[1:]:
+                    k2, chi2, _ = exafs(s, values, edge, step)
+                    ak.plot(k2, k2*k2*chi2, color=color, lw=1, label=label)
+            ak.legend()
             ak.set(xlabel="k (Å⁻¹)", ylabel="k²χ(k) (Å⁻²)", title=f"AUTOBK, E₀ = {edge:g} eV")
         except Exception as exc:
             ak.text(.02, .5, f"k-space preview unavailable: {exc}", transform=ak.transAxes, wrap=True)
         self.canvas.draw_idle()
-        self.status.set(f"{mask.sum()} points selected in {s.label}. Review in energy and k before exporting.")
+        self.status.set(f"{mask.sum()} points selected in {s.label}. Review energy and k before exporting.{note}")
 
     def export(self):
         if not self.path:
             return
         try:
             self.commit_intervals()
+            if self.method.get() == "Masked CAE" and self.model_edge.get() == "None":
+                raise ValueError("Select a HuWa CAE model before exporting Masked CAE.")
+            edits = []
+            for spectrum, intervals in zip(self.spectra, self.intervals, strict=True):
+                mu, mask = repair(spectrum, intervals)
+                if self.method.get() == "Masked CAE" and mask.any():
+                    try:
+                        mu = masked_repair(spectrum, mask, self.model_for(spectrum))
+                    except (ValueError, OSError, KeyError) as exc:
+                        raise ValueError(f"{spectrum.label}: {exc}") from exc
+                edits.append((mu, mask))
+            suffix = "cae" if self.method.get() == "Masked CAE" else "pchip"
             filename = filedialog.asksaveasfilename(defaultextension=".prj",
-                         initialfile=self.path.stem + "_corrected.prj",
+                         initialfile=f"{self.path.stem}_{suffix}.prj",
                          filetypes=[("Athena project", "*.prj")])
             if not filename:
                 return
             if Path(filename).resolve() == self.path.resolve():
                 raise ValueError("Choose a different filename from the input project.")
-            edits = [repair(s, intervals) for s, intervals in zip(self.spectra, self.intervals, strict=True)]
             write_project(filename, self.source, self.spectra, edits)
             self.status.set(f"Saved {Path(filename).name}")
         except (ValueError, OSError) as exc:
